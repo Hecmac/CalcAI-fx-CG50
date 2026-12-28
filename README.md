@@ -1,30 +1,30 @@
 # Calc AI for the Casio fx-CG50
 
-**Calc AI is a tiny language model that runs locally on a Casio fx-CG50 graphing calculator.** It can answer simple questions directly or reformats the query for a dedicated tool for caulations, unit conversions, statistics, graphs and the periodic table. The model has 2.27 million parameters running at Q4, and it generates at ~6 tok/s at stock clocks.
+**Calc AI is a tiny language model that runs locally on a Casio fx-CG50 graphing calculator.** It can answer simple questions directly or call a tool for calculations, unit conversions, statistics, graphs and the periodic table. The model has 2.27 million parameters running at Q4, and it generates at ~6 tok/s at stock clocks.
 
 <p align="center">
   <img src="media/Demo.gif" width="600" alt="Project demonstration">
 </p>
 
 ```
-what's 9x10                  ->  Sure, let me work that out.        9*10 = 90
+what's 9x10                  ->  Here is the result.                9*10 = 90
 plot x^3 - x^2               ->  Here is the graph.                 [graph card, F6 for full screen]
 convert 5 miles to km        ->  Here is the conversion.            5 mi = 8.04672 km
-look up gallium              ->  Here is its entry.                 [element card, F6 for details]
+look up gallium              ->  Here is the periodic table entry.  [element card, F6 for details]
 why is the sky blue          ->  Air scatters blue light from the sun more than other colours, so the sky looks blue.
-who won the 1998 world cup   ->  I'm not sure about that one.
+who won the 1998 world cup   ->  I don't know, and I don't want to make something up.
 ```
 
-Arithmatic is inefficient to train in small models, so the model produces a short, plain text preamble and a symbolic action such as `<calc|9*10>` or `<plot|x^3-x^2>`, a deterministic tool evaluates it and produces the requested output. 
+For maths, the model generates a short reply and a tool call such as `<calc|9*10>` or `<plot|x^3-x^2>`. The calculator then evaluates the expression.
 
 ## Installation
 
-1. Download the newest `release/CALCAI*.g3a`.
+1. Download `CA15EDIT.g3a` from [Releases](https://github.com/Hecmac/CalcAI-fx-CG50/releases/latest).
 2. Connect the fx-CG50 by USB and select **USB Flash**.
 3. Copy the `.g3a` file to the root of the calculator drive.
-4. Eject the calculator. **Calc AI** will appear in the main menu.
+4. Eject the calculator. **CA15EDIT** will appear in the main menu.
 
-Once again, to clarify, **the weights are inside the add-in**, nothing else is needed.
+The weights and tokenizer are built in. I’ve also included both files in [model](model/) for anyone interested in the packed format.
 
 ## Controls
 
@@ -51,7 +51,7 @@ Punctuation: `.` is a space in letter mode, EXP is `?`, VARS is `,`, in number m
 | F4 | Toggle the clock between **Default** and **Overclock**. The overclock lasts only while the add-in is open and is reset on exit |
 | EXIT / MENU | Close the add-in |
 
-Overclocking results in around 1.6x generation speed, It runs outside Casio's specification, use at your own risk.
+Overclocking speeds up generation by about 1.6x. It runs outside Casio’s specifications. Use it at your own risk.
 
 ## Style/Scope
 
@@ -65,7 +65,7 @@ Overclocking results in around 1.6x generation speed, It runs outside Casio's sp
 | Chat | basic science, everyday knowledge, greetings and a little conversation |
 | Honesty | says "I'm not sure" when its own confidence is low (F6 shows the guess) |
 
-It is a very small model, narrow knowledge scope, will frequently produce incorrect answers. Tool results (calculations, conversions, graphs, elements) are computed by code and are reliable if routed correctly.
+Check the expression as well as the answer. For example, `what is pi` returns π, but `calculate pi` gives π². The calculator evaluates the expression correctly either way.
 
 ## Method
 
@@ -73,19 +73,21 @@ It is a very small model, narrow knowledge scope, will frequently produce incorr
 
 - **Tool data** is generated: the *meaning* (an expression tree, a percentage, a conversion, a statistic, a plot function, an element) is sampled first, then phrased through independent choices such as symbols (`9x10`), spoken numbers, request wrappers and keypad typos. Plots are composed from parts so the model learns to copy whole formulas instead of snapping to a few known shapes.
 - **Chat data** is a synthetic corpus of 1,900 short facts (physics, chemistry, biology, earth and space, general science, everyday life, conversation), each question was subsequently rewritten by a language model. Answers stay exactly as written, at most 160 characters, with no arithmetic in them. An abstention set teaches "I'm not sure" for trivia.
-- **Pretraining text** is about 29M tokens of science and everyday-concept articles ([SimpleWiki](https://huggingface.co/datasets/embedding-data/simple-wiki), SciQ, TinyStories).
+- **Pretraining text** is about 29M tokens of science and everyday-concept articles ([SimpleWiki](https://simple.wikipedia.org/), SciQ, TinyStories).
 
-The tokenizer is a lowercase byte-level BPE with 1,024 tokens. 
+The tokenizer is a lowercase byte-level BPE with 1,024 tokens.
 
 ### 2. Training
 
-A pretraining pass (48M tokens) is followed by answer-masked supervised fine-tuning (48M tokens) and a short quantisation-aware pass that trains directly in 4-bit weights. Training took under an hour on an RTX 4060Ti.
+A pretraining pass (48M tokens) is followed by answer-masked supervised fine-tuning (48M tokens) and a short quantisation-aware pass that trains directly in 4-bit weights. Training took under an hour on an RTX 4060 Ti.
+
+For v1.0 I used the V15 model with direct weight edits for questions about oxygen and pi.
 
 ### 3. Native fx-CG50 deployment
 
-The model is a two layer GRU with 384 hidden units and one causal attention read over the GRU outputs. Weights are 4-bit with per-row scales (about 1.18 MB); activations are 16-bit integers. Decoding uses SH-4A assembly kernels with exact integer LayerNorm and table-based sigmoid, tanh and exp. 
+The model is a two layer GRU with 384 hidden units and one causal attention read over the GRU outputs. Weights are 4-bit with per-row scales (about 1.18 MB); activations are 16-bit integers. Decoding uses SH-4A assembly kernels with exact integer LayerNorm and table-based sigmoid, tanh and exp.
 
-Small repairs run on the model's output before the tool executes (completing list brackets, normalising units, inserting implied multiplication). 
+Small repairs run on the model's output before the tool executes (completing list brackets, normalising units, inserting implied multiplication).
 
 ## Model summary
 
@@ -100,8 +102,8 @@ Small repairs run on the model's output before the tool executes (completing lis
 | Hand-checked maths probe | 95.5% correct |
 | Realistic prompt set | 93.4% correct |
 
-The probe sets are isolated from training, but release models trains on all generated phrasings.
+The edited model scored 105/110 on the maths probe and 141/151 on the realistic prompts. The release model trained on all generated phrasings, so these scores don’t measure performance on entirely new wording.
 
 ## Licences
 
-WIP 
+My code is [MIT licensed](LICENSE). The weights and tokenizer are [CC BY-NC 4.0](MODEL-LICENSE.md), including the copies inside the add-in. See [training data and credits](SOURCES.md) and the [OpenLibm licence notices](OpenLibm-LICENSE.md).
